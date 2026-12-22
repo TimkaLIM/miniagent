@@ -24,9 +24,9 @@ func main() {
 	defer cancel()
 
 	payload := map[string]any{
-		"model": "inclusionai/ling-3.0-flash",
+		"model": "deepseek/deepseek-v4.1-flash-1214",
 		"messages": []map[string]string{
-			{"role": "user", "content": "Скажи у меня все хорошо одним предложением"},
+			{"role": "user", "content": "Скажи как у тебя дела, одним предложением"},
 		},
 	}
 
