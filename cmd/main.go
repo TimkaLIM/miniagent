@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"miniagent/internal/models"
 	"net/http"
 	"os"
 	"time"
@@ -26,15 +27,17 @@ func main() {
 	payload := map[string]any{
 		"model": "deepseek/deepseek-v4.1-flash-1214",
 		"messages": []map[string]string{
-			{"role": "user", "content": "Скажи как у тебя дела, одним предложением"},
+			{"role": "user", "content": "Скажи привет, одним словом"},
 		},
 	}
 
+	//request data
 	data, err := json.Marshal(payload)
 	if err != nil {
 		log.Println("ошибка json: ", err)
 		return
 	}
+
 	fmt.Println("request body:", string(data))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(data))
 	if err != nil {
@@ -44,6 +47,7 @@ func main() {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKEY)
 
+	//ANSWER BLOCK
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		log.Println("resp error: ", err)
@@ -52,7 +56,6 @@ func main() {
 	defer func() {
 		if err = resp.Body.Close(); err != nil {
 			log.Println("resp close error: ", err)
-			return
 		}
 	}()
 
@@ -67,5 +70,20 @@ func main() {
 		return
 	}
 
-	fmt.Println(string(respBody))
+	var AnswerJSON models.LLMAnswer
+	err = json.Unmarshal(respBody, &AnswerJSON)
+	if err != nil {
+		log.Println("error unmarshal: ", err)
+		return
+	}
+	formatted, err := json.MarshalIndent(AnswerJSON, "", "  ")
+	if err != nil {
+		log.Println("marshal error: ", err)
+		return
+	}
+	err = os.WriteFile("answer.json", formatted, 0644)
+	if err != nil {
+		log.Println("write_file error: ", err)
+		return
+	}
 }

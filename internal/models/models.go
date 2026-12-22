@@ -30,12 +30,12 @@ type UsageStruct struct {
 }
 
 type LLMAnswer struct {
-	ID                string `json:"id"`
-	Object            string `json:"object"`
-	Created           int    `json:"created"`
-	Model             string `json:"model"`
-	Provider          string `json:"provider"`
-	SystemFingerPrint string `json:"system_fingerprint"`
-	ServiceTier       string `json:"service_tier"`
-	Choices           []any  `json:"choices"`
+	ID                string          `json:"id"`
+	Object            string          `json:"object"`
+	Created           int             `json:"created"`
+	Model             string          `json:"model"`
+	Provider          string          `json:"provider"`
+	SystemFingerPrint string          `json:"system_fingerprint"`
+	ServiceTier       string          `json:"service_tier"`
+	Choices           []ChoicesStruct `json:"choices"`
 }

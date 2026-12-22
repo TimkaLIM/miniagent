@@ -1,0 +1,20 @@
+{
+  "id": "rai-1797950588-HfwVViKPz0OrAs1GceLw",
+  "object": "chat.completion",
+  "created": 1797950589,
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "provider": "BytePlus",
+  "system_fingerprint": "",
+  "service_tier": "default",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+        "content": "Привет",
+        "role": "assistant",
+        "reasoning": "We need answer one word \"Привет\" in Russian. User says say hello, one word. Just \"Привет\". Need comply exactly one word."
+      }
+    }
+  ]
+}
