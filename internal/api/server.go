@@ -10,7 +10,21 @@ import (
 	"time"
 )
 
-func healthHandler(w http.ResponseWriter, r *http.Request) {
+//STRUCTURES
+
+type ResponseWriter struct {
+	http.ResponseWriter
+	statusCode int
+}
+
+func (rw *ResponseWriter) WriteHeader(code int) {
+	rw.statusCode = code
+	rw.ResponseWriter.WriteHeader(code)
+}
+
+//HANDLERS
+
+func healthStatus(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_, err := fmt.Fprintln(w, `{"status":"correct"}`)
 	if err != nil {
@@ -19,10 +33,36 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 
 }
 
+//MIDDLEWARE
+
+func loggingMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+
+		start := time.Now()
+		method := r.Method
+		path := r.URL.Path
+		w2 := &ResponseWriter{ResponseWriter: w, statusCode: 200}
+
+		next.ServeHTTP(w2, r)
+
+		status := w2.statusCode
+
+		duration := time.Since(start)
+		fmt.Printf("[LOG] %s %s %d| Время: %v\n", method, path, status, duration)
+	})
+}
+
+func registerRoute(mux *http.ServeMux, methodAndPath string,
+	handler func(w http.ResponseWriter, r *http.Request)) {
+
+	logger := loggingMiddleware(http.HandlerFunc(handler))
+	mux.Handle(methodAndPath, logger)
+}
+
 func ServerStart() {
 	mux := http.NewServeMux()
 
-	mux.HandleFunc("GET /health", healthHandler)
+	registerRoute(mux, "GET /health", healthStatus)
 
 	//OPEN SERVER
 	srv := &http.Server{
