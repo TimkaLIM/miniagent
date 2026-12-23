@@ -1,9 +1,21 @@
 package models
 
 type MessageStruct struct {
-	Content   string `json:"content"`
-	Role      string `json:"role"`
-	Reasoning string `json:"reasoning"`
+	Role      string     `json:"role"`
+	Content   string     `json:"content"`
+	Reasoning string     `json:"reasoning"`
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+}
+
+type ToolCall struct {
+	ID       string       `json:"id"`
+	Type     string       `json:"type"`
+	Function ToolFunction `json:"function"`
+}
+
+type ToolFunction struct {
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
 }
 
 type ChoicesStruct struct {
@@ -38,4 +50,10 @@ type LLMAnswer struct {
 	SystemFingerPrint string          `json:"system_fingerprint"`
 	ServiceTier       string          `json:"service_tier"`
 	Choices           []ChoicesStruct `json:"choices"`
+}
+
+//work structs
+
+type ReadFileArgs struct {
+	Path string `json:"path"`
 }

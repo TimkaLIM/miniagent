@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -15,34 +16,28 @@ import (
 	"github.com/joho/godotenv"
 )
 
-func main() {
-	_ = godotenv.Load()
+func CallToModel(model string, messages []map[string]any, tools bool,
+	apiKEY string, apiURL string, ctx context.Context) (models.LLMAnswer, error) {
 
-	apiKEY := os.Getenv("API_KEY")
-	apiURL := os.Getenv("API_URL")
-
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
+	var Answer models.LLMAnswer
 	payload := map[string]any{
-		"model": "deepseek/deepseek-v4.1-flash-1214",
-		"messages": []map[string]string{
-			{"role": "user", "content": "Скажи привет, одним словом"},
-		},
+		"model":    model,
+		"messages": messages,
+	}
+	if tools {
+		payload["tools"] = buildTools()
 	}
 
 	//request data
 	data, err := json.Marshal(payload)
 	if err != nil {
 		log.Println("ошибка json: ", err)
-		return
+		return Answer, err
 	}
-
-	fmt.Println("request body:", string(data))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(data))
 	if err != nil {
 		log.Println("request create error: ", err)
-		return
+		return Answer, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+apiKEY)
@@ -51,7 +46,7 @@ func main() {
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		log.Println("resp error: ", err)
-		return
+		return Answer, err
 	}
 	defer func() {
 		if err = resp.Body.Close(); err != nil {
@@ -61,29 +56,154 @@ func main() {
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		log.Println("error readall: ", err)
-		return
+		log.Println("error read all: ", err)
+		return Answer, err
 	}
 
 	if resp.StatusCode != http.StatusOK {
 		log.Fatalf("status %d: %s", resp.StatusCode, string(respBody))
-		return
+		return Answer, err
 	}
-
-	var AnswerJSON models.LLMAnswer
-	err = json.Unmarshal(respBody, &AnswerJSON)
+	err = json.Unmarshal(respBody, &Answer)
 	if err != nil {
 		log.Println("error unmarshal: ", err)
-		return
+		return Answer, err
 	}
-	formatted, err := json.MarshalIndent(AnswerJSON, "", "  ")
+	return Answer, nil
+
+}
+
+func ReadFilesToolsSchema() map[string]any {
+	return map[string]any{
+		"type": "function",
+		"function": map[string]any{
+			"name":        "read_file",
+			"description": "Reads a text file by path and returns its contents",
+			"parameters": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"path": map[string]any{
+						"type":        "string",
+						"description": "Path to the file to read",
+					},
+				},
+				"required": []string{"path"},
+			},
+		},
+	}
+}
+
+func buildTools() []map[string]any {
+	return []map[string]any{
+		ReadFilesToolsSchema(),
+	}
+}
+
+//TOOLS
+
+func readFile(path string) (string, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
-		log.Println("marshal error: ", err)
+		return "", err
+	}
+	return string(data), nil
+}
+
+func main() {
+	Model := "deepseek/deepseek-v4.1-flash-1214"
+
+	_ = godotenv.Load()
+
+	apiKEY := os.Getenv("API_KEY")
+	apiURL := os.Getenv("API_URL")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	scanner := bufio.NewScanner(os.Stdin)
+	fmt.Print("Введите запрос: ")
+	if !scanner.Scan() {
+		if err := scanner.Err(); err != nil {
+			log.Fatal(err)
+		}
 		return
 	}
-	err = os.WriteFile("answer.json", formatted, 0644)
-	if err != nil {
-		log.Println("write_file error: ", err)
-		return
+	Question := scanner.Text()
+
+	//answer structure
+	Messages := []map[string]any{
+		{
+			"role":    "user",
+			"content": Question,
+		},
 	}
+	var timer time.Time = time.Now()
+
+	for step := 0; step < 5; step++ {
+		//get the answer
+		Answer, err := CallToModel(Model, Messages, true, apiKEY, apiURL, ctx)
+		if err != nil {
+			log.Println("call model error: ", err)
+			return
+		}
+		if len(Answer.Choices) == 0 {
+			log.Println("no choices")
+			return
+		}
+		choice := Answer.Choices[0]
+
+		//one time answer
+		if len(choice.Message.ToolCalls) == 0 {
+			fmt.Println("Ответ пользователю: ", choice.Message.Content)
+			formatted, err := json.MarshalIndent(Answer, "", "  ")
+			if err != nil {
+				log.Println("marshal error: ", err)
+				return
+			}
+			err = os.WriteFile("answer.json", formatted, 0644)
+			if err != nil {
+				log.Println("write_file error: ", err)
+				return
+			}
+			break
+		}
+		//need cycle (tool need)
+		Messages = append(Messages, map[string]any{
+			"role":       "assistant",
+			"content":    Answer.Choices[0].Message.Content,
+			"tool_calls": Answer.Choices[0].Message.ToolCalls,
+		})
+		for _, tc := range Answer.Choices[0].Message.ToolCalls {
+			switch tc.Function.Name {
+			case "read_file":
+				var args models.ReadFileArgs
+				if err = json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil {
+					Messages = append(Messages, map[string]any{
+						"role":         "tool",
+						"tool_call_id": tc.ID,
+						"content":      fmt.Sprintf("bad arguments: %v", err),
+					})
+					continue
+				}
+				result, readErr := readFile(args.Path)
+				content := result
+				if readErr != nil {
+					content = fmt.Sprintf("error: %v", readErr)
+				}
+				//let's back our result to LLM
+				Messages = append(Messages, map[string]any{
+					"role":         "tool",
+					"content":      content,
+					"tool_call_id": tc.ID,
+				})
+			default:
+				Messages = append(Messages, map[string]any{
+					"role":         "tool",
+					"tool_call_id": tc.ID,
+					"content":      fmt.Sprintf("unknown tool: %s", tc.Function.Name),
+				})
+			}
+		}
+	}
+
 }
