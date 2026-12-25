@@ -134,7 +134,7 @@ func main() {
 			"content": Question,
 		},
 	}
-	var timer time.Time = time.Now()
+	timer := time.Now()
 
 	for step := 0; step < 5; step++ {
 		//ctx create
@@ -153,9 +153,22 @@ func main() {
 		}
 		choice := Answer.Choices[0]
 
+		//log block
+		timer2 := time.Since(timer)
+		var ToolsArrayString string
+		for i, tool := range Answer.Choices[0].Message.ToolCalls {
+			if i == (len(Answer.Choices[0].Message.ToolCalls) - 1) {
+				ToolsArrayString += fmt.Sprintf("%s", tool.Function.Name)
+			} else {
+				ToolsArrayString += fmt.Sprintf("%s, ", tool.Function.Name)
+			}
+		}
+		fmt.Printf("\nModel answer #%d\nВремя: %v\nИнструменты: %v\nТокенов использовано: %f\n",
+			step+1, timer2, ToolsArrayString, Answer.Usage.Cost)
+
 		//one time answer
 		if len(choice.Message.ToolCalls) == 0 {
-			fmt.Println("Ответ пользователю: \n", choice.Message.Content)
+			fmt.Printf("\nОтвет пользователю: %s\n", choice.Message.Content)
 			formatted, err := json.MarshalIndent(Answer, "", "  ")
 			if err != nil {
 				log.Println("marshal error: ", err)
@@ -205,16 +218,6 @@ func main() {
 				})
 			}
 		}
-		timer2 := time.Since(timer)
-		var ToolsArrayString string
-		for i, tool := range Answer.Choices[0].Message.ToolCalls {
-			if i == (len(Answer.Choices[0].Message.ToolCalls) - 1) {
-				ToolsArrayString += fmt.Sprintf("%s", tool.Function.Name)
-			}
-			ToolsArrayString += fmt.Sprintf("%s, ", tool.Function.Name)
-		}
-		fmt.Printf("Model answer #%d\nВремя: %v\nИнструменты: %v\nТокенов использовано: %f\n",
-			step+1, timer2, Answer.Choices[0].Message.ToolCalls[0].Function.Name, Answer.Usage.Cost)
 	}
 
 }
