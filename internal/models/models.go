@@ -58,3 +58,7 @@ type LLMAnswer struct {
 type ReadFileArgs struct {
 	Path string `json:"path"`
 }
+
+type ListDirArgs struct {
+	Path string `json:"path"`
+}

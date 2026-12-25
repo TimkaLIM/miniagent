@@ -93,9 +93,30 @@ func ReadFilesToolsSchema() map[string]any {
 	}
 }
 
+func ListDirToolsSchema() map[string]any {
+	return map[string]any{
+		"type": "function",
+		"function": map[string]any{
+			"name":        "list_dir",
+			"description": "Reads list of files and directories by path and returns that list",
+			"parameters": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"path": map[string]any{
+						"type":        "string",
+						"description": "Path to the file to read",
+					},
+				},
+				"required": []string{"path"},
+			},
+		},
+	}
+}
+
 func buildTools() []map[string]any {
 	return []map[string]any{
 		ReadFilesToolsSchema(),
+		ListDirToolsSchema(),
 	}
 }
 
@@ -107,6 +128,22 @@ func readFile(path string) (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+func listDir(Path string) (string, error) {
+	dirs, err := os.ReadDir(Path)
+	if err != nil {
+		return "read dir error", err
+	}
+	var result string
+	for i, elem := range dirs {
+		if i == (len(dirs) - 1) {
+			result += fmt.Sprintf("%s", elem)
+			break
+		}
+		result += fmt.Sprintf("%s\n", elem)
+	}
+	return result, nil
 }
 
 func main() {
@@ -136,7 +173,7 @@ func main() {
 	}
 	timer := time.Now()
 
-	for step := 0; step < 5; step++ {
+	for step := 0; step < 10; step++ {
 		//ctx create
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		//get the answer
@@ -168,7 +205,7 @@ func main() {
 
 		//one time answer
 		if len(choice.Message.ToolCalls) == 0 {
-			fmt.Printf("\nОтвет пользователю: %s\n", choice.Message.Content)
+			fmt.Printf("\nОтвет пользователю: \n%s", choice.Message.Content)
 			formatted, err := json.MarshalIndent(Answer, "", "  ")
 			if err != nil {
 				log.Println("marshal error: ", err)
@@ -210,6 +247,28 @@ func main() {
 					"content":      content,
 					"tool_call_id": tc.ID,
 				})
+
+			case "list_dir":
+				var args models.ListDirArgs
+				if err = json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil {
+					Messages = append(Messages, map[string]any{
+						"role":         "tool",
+						"tool_call_id": tc.ID,
+						"content":      fmt.Sprintf("bad arguments: %v", err),
+					})
+					continue
+				}
+				result, err := listDir(args.Path)
+				content := result
+				if err != nil {
+					content += fmt.Sprintf("\nlist_dir error: %v", err)
+				}
+				Messages = append(Messages, map[string]any{
+					"role":         "tool",
+					"tool_call_id": tc.ID,
+					"content":      content,
+				})
+
 			default:
 				Messages = append(Messages, map[string]any{
 					"role":         "tool",
