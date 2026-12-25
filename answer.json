@@ -1,7 +1,7 @@
 {
-  "id": "rai-1798045007-H0hQxHdJ3NcyoJCUN2jx",
+  "id": "rai-1798218704-xdPTsjoDbj34zE5viWFL",
   "object": "chat.completion",
-  "created": 1798045014,
+  "created": 1798218706,
   "model": "deepseek/deepseek-v4.1-flash-1214",
   "provider": "BytePlus",
   "system_fingerprint": "",
@@ -12,21 +12,21 @@
       "finish_reason": "stop",
       "message": {
         "role": "assistant",
-        "content": "Прочитал файл. Это небольшая CLI-программа на Go — **мини-агент**, который общается с LLM через OpenAI-совместимый API и умеет вызывать инструмент чтения файлов. Разберу по частям.\n\n## Импорты и зависимости\n- `miniagent/internal/models` — свои типы (`LLMAnswer`, `ReadFileArgs`).\n- `github.com/joho/godotenv` — загрузка переменных окружения из `.env`.\n- Стандартная библиотека: `net/http`, `encoding/json`, `bufio`, `context`, `os`, `time`, `log`.\n\n## Функция `CallToModel`\nОтправляет запрос к модели:\n1. Собирает `payload` с полями `model` и `messages`; если `tools == true`, добавляет описание инструментов из `buildTools()`.\n2. Маршалит в JSON, создаёт `POST`-запрос с контекстом, ставит заголовки `Content-Type: application/json` и `Authorization: Bearer \u003capiKEY\u003e`.\n3. Выполняет запрос через `http.DefaultClient`, читает тело ответа.\n4. Если статус не `200` — `log.Fatalf` (заметный баг: программа аварийно завершается, а следующий `return` недостижим; заодно `err` там всегда `nil`, так что `log.Fatalf` срабатывает именно как жёсткий выход).\n5. Десериализует ответ в `models.LLMAnswer`.\n\n## Инструмент `read_file`\n- `ReadFilesToolsSchema()` — JSON-схема инструмента в формате function calling: функция `read_file` с одним обязательным строковым параметром `path`.\n- `buildTools()` — обёртка, возвращает срез из этой схемы (легко расширять).\n- `readFile(path)` — просто `os.ReadFile` и возврат содержимого строкой.\n\n## `main()` — сценарий работы\n1. Задаёт модель `deepseek/deepseek-v4.1-flash-1214`, загружает `.env`, читает `API_KEY` и `API_URL`.\n2. Создаёт контекст с таймаутом **30 секунд** на всё сразу.\n3. Читает запрос пользователя из stdin (`bufio.Scanner`), выводит приглашение «Введите запрос:».\n4. Инициализирует историю `Messages` с одним сообщением `role: user`.\n5. Запускает **цикл до 5 шагов** (агентный loop):\n   - Вызывает модель с включёнными инструментами.\n   - Если `Choices` пуст — выходит.\n   - **Если `ToolCalls` пуст** — это финальный ответ: печатает `Ответ пользователю: ...`, сохраняет весь ответ в `answer.json` с отступами (pretty-print) и выходит из цикла.\n   - **Если есть `ToolCalls`** — добавляет в историю сообщение `assistant` с `tool_calls`, затем для каждого вызова:\n     - `read_file`: парсит аргументы в `models.ReadFileArgs`, читает файл, кладёт результат в сообщение `role: tool` с `tool_call_id`. При ошибке парсинга/чтения возвращает модели текст ошибки (`bad arguments: ...` / `error: ...`).\n     - неизвестный инструмент: возвращает `unknown tool: \u003cname\u003e`.\n   - Печатает диагностику: номер шага, прошедшее время с начала, имя первого вызванного инструмента и `Usage.Cost`.\n\n## Итог\nПрограмма: спрашивает у пользователя текст → шлёт его в LLM → модель может попросить прочитать файлы → программа читает их и отдаёт содержимое обратно модели → до 5 итераций → финальный текстовый ответ печатается и сохраняется в `answer.json`.\n\n## Замечания по коду (потенциальные проблемы)\n- `context.WithTimeout(..., 30*time.Second)` действует на весь цикл из 5 шагов и все сетевые запросы и чтения файлов — при нескольких итерациях легко получить `context deadline exceeded`. Лучше делать таймаут на каждый вызов.\n- `log.Fatalf` при не-200 статусе: убивает процесс вместо возврата ошибки, да ещё и с недостижимым `return` после него.\n- `timer`/`timer2`: таймер не сбрасывается между шагами — время печатается суммарное, а не по шагу.\n- `defer func(){ if err = resp.Body.Close(); ... }` замыкается на внешнюю `err`, что неаккуратно (лучше `cerr := resp.Body.Close()`).\n- Обращение к `Answer.Choices[0].Message.ToolCalls[0]` в строке с диагностикой безопасно только потому, что выше проверено `len(...) != 0` для первого элемента; но если у сообщения несколько tool calls, печатается только первый.\n- `apiKEY`/`apiURL` не проверяются на пустоту — при отсутствии `.env` запрос упадёт в невнятную ошибку.\n- Инструмент `read_file` даёт модели читать **любой** файл без ограничения пути (никакой песочницы) — стоит учесть при расширении.",
-        "reasoning": "Let me describe what main.go does."
+        "content": "Файлы прочитаны:\n\n**`go.mod`**\n```go\nmodule miniagent\n\ngo 1.26.8\n\nrequire github.com/joho/godotenv v1.5.1\n```\n\n**`.gitignore`**\n```\n.idea/\n.env\nanswer.json\n```\n\nКратко: проект — Go-модуль с именем `miniagent`, целевая версия Go 1.26.8, единственная зависимость — `github.com/joho/godotenv v1.5.1` (загрузка переменных окружения из `.env`). В `.gitignore` исключены каталог IDE (`.idea/`), сам файл `.env` (что логично — там обычно лежат секреты) и `answer.json`.\n\nОдно замечание: версия `go 1.26.8` в `go.mod` выглядит необычно — в директиве `go` обычно указывают версию вида `1.26` (или `1.26.x` допустимо, но требует соответствующего тулчейна). Если сборка падает с ошибкой о версии Go, стоит проверить установленную версию через `go version`.",
+        "reasoning": "The user asked me to read both files. Done. Report contents."
       }
     }
   ],
   "usage": {
-    "total_tokens": 3154,
-    "prompt_tokens": 1900,
+    "total_tokens": 717,
+    "prompt_tokens": 442,
     "prompt_tokens_details": {
       "cached_tokens": 256
     },
-    "completion_tokens": 1254,
+    "completion_tokens": 275,
     "completion_tokens_details": {
-      "reasoning_tokens": 8
+      "reasoning_tokens": 14
     },
-    "cost": 0.118322775
+    "cost": 0.022722194
   }
 }

@@ -117,9 +117,6 @@ func main() {
 	apiKEY := os.Getenv("API_KEY")
 	apiURL := os.Getenv("API_URL")
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
 	scanner := bufio.NewScanner(os.Stdin)
 	fmt.Print("Введите запрос: ")
 	if !scanner.Scan() {
@@ -140,8 +137,12 @@ func main() {
 	var timer time.Time = time.Now()
 
 	for step := 0; step < 5; step++ {
+		//ctx create
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		//get the answer
 		Answer, err := CallToModel(Model, Messages, true, apiKEY, apiURL, ctx)
+		//сразу после запроса освобождаем ресурсы
+		cancel()
 		if err != nil {
 			log.Println("call model error: ", err)
 			return
@@ -154,7 +155,7 @@ func main() {
 
 		//one time answer
 		if len(choice.Message.ToolCalls) == 0 {
-			fmt.Println("Ответ пользователю: ", choice.Message.Content)
+			fmt.Println("Ответ пользователю: \n", choice.Message.Content)
 			formatted, err := json.MarshalIndent(Answer, "", "  ")
 			if err != nil {
 				log.Println("marshal error: ", err)
@@ -205,6 +206,13 @@ func main() {
 			}
 		}
 		timer2 := time.Since(timer)
+		var ToolsArrayString string
+		for i, tool := range Answer.Choices[0].Message.ToolCalls {
+			if i == (len(Answer.Choices[0].Message.ToolCalls) - 1) {
+				ToolsArrayString += fmt.Sprintf("%s", tool.Function.Name)
+			}
+			ToolsArrayString += fmt.Sprintf("%s, ", tool.Function.Name)
+		}
 		fmt.Printf("Model answer #%d\nВремя: %v\nИнструменты: %v\nТокенов использовано: %f\n",
 			step+1, timer2, Answer.Choices[0].Message.ToolCalls[0].Function.Name, Answer.Usage.Cost)
 	}
