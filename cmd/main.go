@@ -173,6 +173,7 @@ func main() {
 	}
 	timer := time.Now()
 
+	var totalTokens float32
 	for step := 0; step < 10; step++ {
 		//ctx create
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -190,17 +191,23 @@ func main() {
 		}
 		choice := Answer.Choices[0]
 
+		//tokens counting
+		totalTokens += Answer.Usage.Cost
+
 		//log block
 		timer2 := time.Since(timer)
 		var ToolsArrayString string
+		ArgsArray := "\n"
 		for i, tool := range Answer.Choices[0].Message.ToolCalls {
 			if i == (len(Answer.Choices[0].Message.ToolCalls) - 1) {
 				ToolsArrayString += fmt.Sprintf("%s", tool.Function.Name)
+				ArgsArray += fmt.Sprintf("%s", tool.Function.Arguments)
 			} else {
 				ToolsArrayString += fmt.Sprintf("%s, ", tool.Function.Name)
+				ArgsArray += fmt.Sprintf("%s\n", tool.Function.Arguments)
 			}
 		}
-		fmt.Printf("\nModel answer #%d\nВремя: %v\nИнструменты: %v\nТокенов использовано: %f\n",
+		fmt.Printf("\nModel answer #%d\nВремя: %v\nИнструменты: %v\nАргументы: \nТокенов использовано: %f\n",
 			step+1, timer2, ToolsArrayString, Answer.Usage.Cost)
 
 		//one time answer
@@ -216,6 +223,8 @@ func main() {
 				log.Println("write_file error: ", err)
 				return
 			}
+			fmt.Printf("\n\nВсего токенов потрачено: %f", totalTokens)
+
 			break
 		}
 		//need cycle (tool need)
