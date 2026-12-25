@@ -204,6 +204,9 @@ func main() {
 				})
 			}
 		}
+		timer2 := time.Since(timer)
+		fmt.Printf("Model answer #%d\nВремя: %v\nИнструменты: %v\nТокенов использовано: %f\n",
+			step+1, timer2, Answer.Choices[0].Message.ToolCalls[0].Function.Name, Answer.Usage.Cost)
 	}
 
 }

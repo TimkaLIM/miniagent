@@ -50,6 +50,7 @@ type LLMAnswer struct {
 	SystemFingerPrint string          `json:"system_fingerprint"`
 	ServiceTier       string          `json:"service_tier"`
 	Choices           []ChoicesStruct `json:"choices"`
+	Usage             UsageStruct     `json:"usage"`
 }
 
 //work structs
