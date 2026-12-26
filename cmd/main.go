@@ -173,7 +173,7 @@ func main() {
 	}
 	timer := time.Now()
 
-	var totalTokens float32
+	var totalTokens int
 	for step := 0; step < 10; step++ {
 		//ctx create
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -192,7 +192,7 @@ func main() {
 		choice := Answer.Choices[0]
 
 		//tokens counting
-		totalTokens += Answer.Usage.Cost
+		totalTokens += Answer.Usage.TotalTokens
 
 		//log block
 		timer2 := time.Since(timer)
@@ -207,8 +207,8 @@ func main() {
 				ArgsArray += fmt.Sprintf("%s\n", tool.Function.Arguments)
 			}
 		}
-		fmt.Printf("\nModel answer #%d\nВремя: %v\nИнструменты: %v\nАргументы: \nТокенов использовано: %f\n",
-			step+1, timer2, ToolsArrayString, Answer.Usage.Cost)
+		fmt.Printf("\nModel answer #%d\nВремя: %v\nИнструменты: %v\nАргументы: \nТокенов использовано: %d\n",
+			step+1, timer2, ToolsArrayString, Answer.Usage.TotalTokens)
 
 		//one time answer
 		if len(choice.Message.ToolCalls) == 0 {
@@ -223,7 +223,7 @@ func main() {
 				log.Println("write_file error: ", err)
 				return
 			}
-			fmt.Printf("\n\nВсего токенов потрачено: %f", totalTokens)
+			fmt.Printf("\n\nВсего токенов потрачено: %d", totalTokens)
 
 			break
 		}
