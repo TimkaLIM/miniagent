@@ -136,18 +136,18 @@ func listDir(Path string) (string, error) {
 		return "read dir error", err
 	}
 	var result string
-	for i, elem := range dirs {
-		if i == (len(dirs) - 1) {
-			result += fmt.Sprintf("%s", elem)
-			break
+	for _, elem := range dirs {
+		kind := "file"
+		if elem.IsDir() {
+			kind = "dir"
 		}
-		result += fmt.Sprintf("%s\n", elem)
+		result += fmt.Sprintf("%s\t%s\n", kind, elem)
 	}
 	return result, nil
 }
 
 func main() {
-	Model := "deepseek/deepseek-v4.1-flash-1214"
+	Model := "deepseek/deepseek-v4.1-flash-1017"
 
 	_ = godotenv.Load()
 
@@ -207,8 +207,8 @@ func main() {
 				ArgsArray += fmt.Sprintf("%s\n", tool.Function.Arguments)
 			}
 		}
-		fmt.Printf("\nModel answer #%d\nВремя: %v\nИнструменты: %v\nАргументы: \nТокенов использовано: %d\n",
-			step+1, timer2, ToolsArrayString, Answer.Usage.TotalTokens)
+		fmt.Printf("\nModel answer #%d\nВремя: %v\nИнструменты: %v\nАргументы: %s\nТокенов использовано: %d\n",
+			step+1, timer2, ToolsArrayString, ArgsArray, Answer.Usage.TotalTokens)
 
 		//one time answer
 		if len(choice.Message.ToolCalls) == 0 {
@@ -224,7 +224,7 @@ func main() {
 				return
 			}
 			fmt.Printf("\n\nВсего токенов потрачено: %d", totalTokens)
-
+			fmt.Printf("\nМодель: %s", Answer.Model)
 			break
 		}
 		//need cycle (tool need)
