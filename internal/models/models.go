@@ -62,3 +62,7 @@ type ReadFileArgs struct {
 type ListDirArgs struct {
 	Path string `json:"path"`
 }
+
+type FetchURLArgs struct {
+	URL string `json:"url"`
+}

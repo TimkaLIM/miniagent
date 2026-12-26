@@ -113,10 +113,32 @@ func ListDirToolsSchema() map[string]any {
 	}
 }
 
+func FetchURLToolsSchema() map[string]any {
+	return map[string]any{
+		"type": "function",
+		"function": map[string]any{
+			"name": "fetch_url",
+			"description": "Fetches a URL via HTTP GET and returns the response body as text" +
+				"(HTML, JSON, XML, or plain text). Use for reading web pages or APIs.",
+			"parameters": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"url": map[string]any{
+						"type":        "string",
+						"description": "Absolute URL starting with http:// or https://",
+					},
+				},
+				"required": []string{"url"},
+			},
+		},
+	}
+}
+
 func buildTools() []map[string]any {
 	return []map[string]any{
 		ReadFilesToolsSchema(),
 		ListDirToolsSchema(),
+		FetchURLToolsSchema(),
 	}
 }
 
@@ -146,8 +168,39 @@ func listDir(Path string) (string, error) {
 	return result, nil
 }
 
+func FetchURL(url string) (string, error) {
+	const maxBytes = 250 << 10
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second*30)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return "", fmt.Errorf("create request error: %v", err)
+	}
+	//ANSWER BLOCK
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("do request error: %v", err)
+	}
+	defer func() {
+		if deferErr := resp.Body.Close(); deferErr != nil {
+			log.Println("resp close error: ", deferErr)
+		}
+	}()
+
+	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes))
+	if err != nil {
+		return "", fmt.Errorf("error read all resp body: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("status %d: %s", resp.StatusCode, string(respBody))
+	}
+
+	return string(respBody), nil
+}
+
 func main() {
-	Model := "deepseek/deepseek-v4.1-flash-1017"
+	Model := "deepseek/deepseek-v4.1-flash-1214"
 
 	_ = godotenv.Load()
 
@@ -277,7 +330,27 @@ func main() {
 					"tool_call_id": tc.ID,
 					"content":      content,
 				})
-
+			case "fetch_url":
+				var args models.FetchURLArgs
+				if err = json.Unmarshal([]byte(tc.Function.Arguments), &args); err != nil {
+					Messages = append(Messages, map[string]any{
+						"role":         "tool",
+						"tool_call_id": tc.ID,
+						"content":      fmt.Errorf("error open args: %v", err),
+					})
+					continue
+				}
+				result, err := FetchURL(args.URL)
+				content := result
+				if err != nil {
+					content += fmt.Sprintf("fetch url function error\n%v", err)
+				}
+				Messages = append(Messages, map[string]any{
+					"role":         "tool",
+					"tool_call_id": tc.ID,
+					"content":      content,
+				})
+				
 			default:
 				Messages = append(Messages, map[string]any{
 					"role":         "tool",
