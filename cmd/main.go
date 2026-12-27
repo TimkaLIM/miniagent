@@ -186,15 +186,18 @@ func stripHTML(s string) string {
 }
 
 func FetchURL(url string) (string, error) {
-	const maxBytes = 64 << 10
+	const maxBytes = 8 << 10
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*30)
 	defer cancel()
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", fmt.Errorf("create request error: %v", err)
 	}
+
 	//ANSWER BLOCK
+	req.Header.Set("User-Agent", "miniagent/1.0")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("do request error: %v", err)
