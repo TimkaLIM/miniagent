@@ -11,6 +11,8 @@ import (
 	"miniagent/internal/models"
 	"net/http"
 	"os"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -168,8 +170,23 @@ func listDir(Path string) (string, error) {
 	return result, nil
 }
 
+var (
+	reScript = regexp.MustCompile(`(?is)<script[^>]*>.*?</script>`)
+	reStyle  = regexp.MustCompile(`(?is)<style[^>]*>.*?</style>`)
+	reTags   = regexp.MustCompile(`(?s)<[^>]+>`)
+	reSpaces = regexp.MustCompile(`\s+`)
+)
+
+func stripHTML(s string) string {
+	s = reScript.ReplaceAllString(s, " ")
+	s = reStyle.ReplaceAllString(s, " ")
+	s = reTags.ReplaceAllString(s, " ")
+	s = reSpaces.ReplaceAllString(s, " ")
+	return strings.TrimSpace(s)
+}
+
 func FetchURL(url string) (string, error) {
-	const maxBytes = 250 << 10
+	const maxBytes = 64 << 10
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*30)
 	defer cancel()
@@ -188,15 +205,29 @@ func FetchURL(url string) (string, error) {
 		}
 	}()
 
+	//Получаем Content-Type
+	ct := resp.Header.Get("Content-Type")
+	isHTML := strings.Contains(ct, "text/html") || strings.Contains(ct, "application/xhtml")
+	if !strings.HasPrefix(ct, "text/") &&
+		!strings.Contains(ct, "json") &&
+		!strings.Contains(ct, "xml") {
+		return "", fmt.Errorf("unsupported content-type: %s", ct)
+	}
+
 	respBody, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes))
 	if err != nil {
 		return "", fmt.Errorf("error read all resp body: %v", err)
+	}
+
+	text := string(respBody)
+	if isHTML {
+		text = stripHTML(text)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("status %d: %s", resp.StatusCode, string(respBody))
 	}
 
-	return string(respBody), nil
+	return text, nil
 }
 
 func main() {
@@ -350,7 +381,7 @@ func main() {
 					"tool_call_id": tc.ID,
 					"content":      content,
 				})
-				
+
 			default:
 				Messages = append(Messages, map[string]any{
 					"role":         "tool",
