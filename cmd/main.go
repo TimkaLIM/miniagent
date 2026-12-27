@@ -248,8 +248,15 @@ func main() {
 	}
 	Question := scanner.Text()
 
-	//answer structure
+	//system prompt
 	Messages := []map[string]any{
+		{
+			"role": "system",
+			"content": "Ты — агент с доступом к инструментам read_file, list_dir, fetch_url. " +
+				"Если инструмент вернул ошибку или бесполезный результат, не пытайся обойти это " +
+				"десятком прокси и зеркал. Сделай максимум 2-3 попытки на один ресурс. " +
+				"Если не получилось — сообщи пользователю, что не смог, и объясни причину.",
+		},
 		{
 			"role":    "user",
 			"content": Question,
