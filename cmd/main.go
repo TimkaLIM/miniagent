@@ -339,6 +339,14 @@ func main() {
 					})
 					continue
 				}
+				if args.Path == "" {
+					Messages = append(Messages, map[string]any{
+						"role":         "tool",
+						"content":      "bad arguments, path is empty",
+						"tool_call_id": tc.ID,
+					})
+					continue
+				}
 				result, readErr := readFile(args.Path)
 				content := result
 				if readErr != nil {
@@ -361,6 +369,14 @@ func main() {
 					})
 					continue
 				}
+				if args.Path == "" {
+					Messages = append(Messages, map[string]any{
+						"role":         "tool",
+						"tool_call_id": tc.ID,
+						"content":      "bad arguments, path is empty",
+					})
+					continue
+				}
 				result, err := listDir(args.Path)
 				content := result
 				if err != nil {
@@ -378,6 +394,14 @@ func main() {
 						"role":         "tool",
 						"tool_call_id": tc.ID,
 						"content":      fmt.Errorf("error open args: %v", err),
+					})
+					continue
+				}
+				if args.URL == "" {
+					Messages = append(Messages, map[string]any{
+						"role":         "tool",
+						"tool_call_id": tc.ID,
+						"content":      "bad arguments, url is empty",
 					})
 					continue
 				}

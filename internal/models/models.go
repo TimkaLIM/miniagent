@@ -64,5 +64,6 @@ type ListDirArgs struct {
 }
 
 type FetchURLArgs struct {
-	URL string `json:"url"`
+	URL   string `json:"url"`
+	Limit int    `json:"limit"`
 }
