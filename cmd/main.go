@@ -63,8 +63,7 @@ func CallToModel(model string, messages []map[string]any, tools bool,
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		log.Fatalf("status %d: %s", resp.StatusCode, string(respBody))
-		return Answer, err
+		return Answer, fmt.Errorf("status %d: %s", resp.StatusCode, string(respBody))
 	}
 	err = json.Unmarshal(respBody, &Answer)
 	if err != nil {
@@ -129,6 +128,11 @@ func FetchURLToolsSchema() map[string]any {
 						"type":        "string",
 						"description": "Absolute URL starting with http:// or https://",
 					},
+					"limit": map[string]any{
+						"type": "integer",
+						"description": "Maximum number of characters of cleaned text to return." +
+							" Defaults to 4000. Use 0 for default.",
+					},
 				},
 				"required": []string{"url"},
 			},
@@ -157,7 +161,7 @@ func readFile(path string) (string, error) {
 func listDir(Path string) (string, error) {
 	dirs, err := os.ReadDir(Path)
 	if err != nil {
-		return "read dir error", err
+		return "", err
 	}
 	var result string
 	for _, elem := range dirs {
@@ -185,8 +189,8 @@ func stripHTML(s string) string {
 	return strings.TrimSpace(s)
 }
 
-func FetchURL(url string) (string, error) {
-	const maxBytes = 8 << 10
+func FetchURL(url string, limit int) (string, error) {
+	const maxBytes = 64 << 10
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*30)
 	defer cancel()
@@ -207,6 +211,9 @@ func FetchURL(url string) (string, error) {
 			log.Println("resp close error: ", deferErr)
 		}
 	}()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("status %d", resp.StatusCode)
+	}
 
 	//Получаем Content-Type
 	ct := resp.Header.Get("Content-Type")
@@ -226,8 +233,15 @@ func FetchURL(url string) (string, error) {
 	if isHTML {
 		text = stripHTML(text)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("status %d: %s", resp.StatusCode, string(respBody))
+
+	//set default limit value
+	if limit <= 0 {
+		limit = 4000
+	}
+	//limit check
+	runes := []rune(text)
+	if len(runes) > limit {
+		text = string(runes[:limit]) + "\n[truncated]"
 	}
 
 	return text, nil
@@ -393,10 +407,11 @@ func main() {
 					Messages = append(Messages, map[string]any{
 						"role":         "tool",
 						"tool_call_id": tc.ID,
-						"content":      fmt.Errorf("error open args: %v", err),
+						"content":      fmt.Sprintf("bad arguments: %v", err),
 					})
 					continue
 				}
+				//CHECKS
 				if args.URL == "" {
 					Messages = append(Messages, map[string]any{
 						"role":         "tool",
@@ -405,7 +420,14 @@ func main() {
 					})
 					continue
 				}
-				result, err := FetchURL(args.URL)
+				if args.Limit < 0 {
+					Messages = append(Messages, map[string]any{
+						"role":         "tool",
+						"tool_call_id": tc.ID,
+						"content":      "bad arguments, limit < 0",
+					})
+				}
+				result, err := FetchURL(args.URL, args.Limit)
 				content := result
 				if err != nil {
 					content += fmt.Sprintf("fetch url function error\n%v", err)
