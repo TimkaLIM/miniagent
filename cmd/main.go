@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"golang.org/x/net/html/charset"
 )
 
 func CallToModel(model string, messages []map[string]any, tools bool,
@@ -175,6 +176,7 @@ func listDir(Path string) (string, error) {
 }
 
 var (
+	//reLinks  = regexp.MustCompile(`(?is)<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
 	reScript = regexp.MustCompile(`(?is)<script[^>]*>.*?</script>`)
 	reStyle  = regexp.MustCompile(`(?is)<style[^>]*>.*?</style>`)
 	reTags   = regexp.MustCompile(`(?s)<[^>]+>`)
@@ -184,13 +186,14 @@ var (
 func stripHTML(s string) string {
 	s = reScript.ReplaceAllString(s, " ")
 	s = reStyle.ReplaceAllString(s, " ")
+	//s = reLinks.ReplaceAllString(s, "$2 ($1)")
 	s = reTags.ReplaceAllString(s, " ")
 	s = reSpaces.ReplaceAllString(s, " ")
 	return strings.TrimSpace(s)
 }
 
 func FetchURL(url string, limit int) (string, error) {
-	const maxBytes = 64 << 10
+	const maxBytes = 256 << 10
 
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*30)
 	defer cancel()
@@ -229,6 +232,14 @@ func FetchURL(url string, limit int) (string, error) {
 		return "", fmt.Errorf("error read all resp body: %v", err)
 	}
 
+	// после io.ReadAll:
+	r, err := charset.NewReader(bytes.NewReader(respBody), ct)
+	if err == nil {
+		if decoded, decErr := io.ReadAll(r); decErr == nil {
+			respBody = decoded
+		}
+	}
+
 	text := string(respBody)
 	if isHTML {
 		text = stripHTML(text)
@@ -236,7 +247,7 @@ func FetchURL(url string, limit int) (string, error) {
 
 	//set default limit value
 	if limit <= 0 {
-		limit = 4000
+		limit = 10000
 	}
 	//limit check
 	runes := []rune(text)
@@ -248,47 +259,69 @@ func FetchURL(url string, limit int) (string, error) {
 }
 
 func main() {
+	text, err2 := FetchURL("https://www.russianfood.com/recipes/bytype/?fid=611", 0)
+	if err2 != nil {
+		log.Println("error2: ", err2)
+	}
+	fmt.Println(text)
+
+	LastMessagesCount := 10
 	Model := "deepseek/deepseek-v4.1-flash-1214"
 
 	_ = godotenv.Load()
 
 	apiKEY := os.Getenv("API_KEY")
 	apiURL := os.Getenv("API_URL")
-
 	scanner := bufio.NewScanner(os.Stdin)
-	fmt.Print("Введите запрос: ")
-	if !scanner.Scan() {
-		if err := scanner.Err(); err != nil {
-			log.Fatal(err)
-		}
-		return
-	}
-	Question := scanner.Text()
 
 	//system prompt
 	Messages := []map[string]any{
 		{
 			"role": "system",
-			"content": "Ты — агент с доступом к инструментам read_file, list_dir, fetch_url. " +
-				"Если инструмент вернул ошибку или бесполезный результат, не пытайся обойти это " +
-				"десятком прокси и зеркал. Сделай максимум 2-3 попытки на один ресурс. " +
-				"Если не получилось — сообщи пользователю, что не смог, и объясни причину.",
-		},
-		{
-			"role":    "user",
-			"content": Question,
+			"content": "Ты: ИИ-агент\nКРИТИЧЕСКОЕ ПРАВИЛО: если fetch_url вернул ошибку или текст без нужной информации — " +
+				"НЕ ПРОБУЙ другие сайты/прокси. Сделай максимум 5 вызовов fetch_url на один запрос." +
+				"После 5 неудач — остановись и скажи пользователю: «Не смог найти, вот что попробовал: ...»." +
+				"Не перебирай сайты. Не используй duck duck go и поисковики. Не используй прокси.",
 		},
 	}
+
 	timer := time.Now()
 
+	systemMsg := Messages[0]
 	var totalTokens int
+	QuestionFlag := true
+	var Question string
+
+	//LOOP BLOCK
 	for step := 0; step < 10; step++ {
+		//Question block
+		if QuestionFlag {
+
+			fmt.Printf("Введите запрос: ")
+			if !scanner.Scan() {
+				if err := scanner.Err(); err != nil {
+					log.Fatal(err)
+				}
+				return
+			}
+			Question = scanner.Text()
+			Messages = append(Messages, map[string]any{
+				"role":    "user",
+				"content": Question,
+			})
+			step = 0
+			QuestionFlag = false
+			continue
+		}
+
 		//ctx create
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+
 		//get the answer
 		Answer, err := CallToModel(Model, Messages, true, apiKEY, apiURL, ctx)
 		//сразу после запроса освобождаем ресурсы
 		cancel()
+
 		if err != nil {
 			log.Println("call model error: ", err)
 			return
@@ -318,22 +351,33 @@ func main() {
 		fmt.Printf("\nModel answer #%d\nВремя: %v\nИнструменты: %v\nАргументы: %s\nТокенов использовано: %d\n",
 			step+1, timer2, ToolsArrayString, ArgsArray, Answer.Usage.TotalTokens)
 
-		//one time answer
+		//final answer
 		if len(choice.Message.ToolCalls) == 0 {
-			fmt.Printf("\nОтвет пользователю: \n%s", choice.Message.Content)
-			formatted, err := json.MarshalIndent(Answer, "", "  ")
-			if err != nil {
-				log.Println("marshal error: ", err)
-				return
+			fmt.Printf("\nОтвет пользователю: \n%s\n", choice.Message.Content)
+			fmt.Printf("\nВсего токенов потрачено: %d", totalTokens)
+			fmt.Printf("\nМодель: %s\n\n", Answer.Model)
+
+			//len of context.
+			if len(Messages) > LastMessagesCount {
+				since := len(Messages) - LastMessagesCount
+				Messages2 := []map[string]any{systemMsg}
+				for _, msg := range Messages[since:] {
+					if msg["role"] == "tool" {
+						continue
+					}
+					//delete not empty tool call
+					if msg["role"] == "assistant" {
+						if tc, ok := msg["tool_calls"]; ok && tc != nil {
+							continue
+						}
+					}
+					Messages2 = append(Messages2, msg)
+				}
+				Messages = Messages2
 			}
-			err = os.WriteFile("answer.json", formatted, 0644)
-			if err != nil {
-				log.Println("write_file error: ", err)
-				return
-			}
-			fmt.Printf("\n\nВсего токенов потрачено: %d", totalTokens)
-			fmt.Printf("\nМодель: %s", Answer.Model)
-			break
+
+			QuestionFlag = true
+			continue
 		}
 		//need cycle (tool need)
 		Messages = append(Messages, map[string]any{
@@ -426,6 +470,7 @@ func main() {
 						"tool_call_id": tc.ID,
 						"content":      "bad arguments, limit < 0",
 					})
+					continue
 				}
 				result, err := FetchURL(args.URL, args.Limit)
 				content := result
